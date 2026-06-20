@@ -9,7 +9,7 @@ Registra pesi e ripetizioni per ogni esercizio, divisi in 3 giornate:
 
 ## Funzionalità
 
-- **Allenamento**: mostra il giorno successivo con i pesi precompilati dall'ultima volta. Checkbox per segnare gli esercizi fatti.
+- **Allenamento**: mostra il giorno successivo con i pesi precompilati dall'ultima volta. Checkbox per segnare gli esercizi fatti. Pulsante ↑ per flaggare un esercizio da aumentare la prossima volta (si azzera se modifichi il peso).
 - **Configurazione**: aggiungi, rimuovi o rinomina esercizi per ogni giorno.
 - **Riepilogo**: tabella cronologica con tutti i pesi. Le celle arancioni indicano un aumento di carico.
 - **Backup**: importa/esporta i dati in formato JSON.

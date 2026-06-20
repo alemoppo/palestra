@@ -26,6 +26,8 @@ input:focus { outline: none; border-color: #2F5496; }
 .ex-row .ex-name.dim { color: #bbb; }
 .ex-row .promote-btn { cursor: pointer; font-size: 16px; padding: 2px 5px; border: 1px solid #ccc; background: transparent; color: #999; flex-shrink: 0; border-radius: 4px; line-height: 1; user-select: none; }
 .ex-row .promote-btn.active { color: #fff; background: #4CAF50; border-color: #4CAF50; }
+.ex-row .link-btn { cursor: pointer; font-size: 14px; padding: 2px 5px; border: none; background: transparent; color: #2F5496; flex-shrink: 0; border-radius: 4px; line-height: 1; user-select: none; text-decoration: none; }
+.ex-row .link-btn:active { opacity: 0.5; }
 .ex-row input { width: 100px; text-align: center; flex-shrink: 0; }
 .btn { display: inline-block; padding: 10px 20px; border: none; border-radius: 8px; font-size: 15px; font-weight: 600; cursor: pointer; }
 .btn-primary { background: #2F5496; color: #fff; width: 100%; }
@@ -45,7 +47,8 @@ input:focus { outline: none; border-color: #2F5496; }
 .config-day h4.c2 { background: #E2EFDA; color: #548235; }
 .config-day h4.c3 { background: #FCE4D6; color: #C55A11; }
 .config-ex { display: flex; align-items: center; gap: 6px; margin-bottom: 6px; }
-.config-ex input { flex: 1; }
+.config-ex input[type="text"] { flex: 1; }
+.config-ex .url-input { width: 120px; flex-shrink: 0; font-size: 12px; padding: 6px 8px; }
 .config-ex .btn { flex-shrink: 0; }
 .add-ex-btn { margin-top: 4px; }
 .summary-wrap { overflow-x: auto; }
@@ -216,7 +219,12 @@ function enterApp() {
 function downloadJSON() {
   if (isAndroid) {
     const json = JSON.stringify(data, null, 2);
-    Android.exportToDownloads(json);
+    const msg = Android.requestExport(json);
+    if (msg === 'in attesa') {
+      AndroidExport.startDocumentPicker();
+      return '\u2713 Scegli dove salvare il file JSON.';
+    }
+    return msg;
   } else {
     const blob = new Blob([JSON.stringify(data, null, 2)], {type:'application/json'});
     const a = document.createElement('a');
@@ -226,6 +234,7 @@ function downloadJSON() {
     document.body.appendChild(a); a.click();
     document.body.removeChild(a);
     URL.revokeObjectURL(a.href);
+    return '\u2713 JSON esportato nella cartella Download.';
   }
 }
 
@@ -338,8 +347,10 @@ function renderWorkout() {
     div.className = 'ex-row';
     const v = lastWo ? (lastWo.weights[i] || '') : '';
     const promoted = lastWo && lastWo.promote && lastWo.promote[i] ? true : false;
+    const link = data.days[dayIdx].links ? (data.days[dayIdx].links[i] || '') : '';
     div.innerHTML = '<input type="checkbox" class="ex-cb" id="wo-cb-' + i + '" onchange="toggleEx(' + i + ')">'
       + '<span class="ex-name" id="wo-name-' + i + '">' + ex + '</span>'
+      + (link ? '<span class="link-btn" onclick="openLink(' + i + ')">\uD83D\uDD17</span>' : '')
       + '<span class="promote-btn' + (promoted ? ' active' : '') + '" id="wo-promote-' + i + '" onclick="togglePromote(' + i + ')">\u2191</span>'
       + '<input type="text" inputmode="decimal" id="wo-w-' + i + '" placeholder="kg" value="' + v.replace(/"/g,'&quot;') + '" oninput="clearPromote(' + i + ')">';
     list.appendChild(div);
@@ -351,6 +362,14 @@ function toggleEx(i) {
   const cb = document.getElementById('wo-cb-' + i);
   const name = document.getElementById('wo-name-' + i);
   name.className = 'ex-name' + (cb.checked ? ' dim' : '');
+}
+
+function openLink(i) {
+  const dayIdx = getNextDay() - 1;
+  const link = data.days[dayIdx].links ? data.days[dayIdx].links[i] : '';
+  if (!link) return;
+  if (isAndroid) Android.openUrl(link);
+  else window.open(link, '_blank');
 }
 
 function togglePromote(i) {
@@ -412,8 +431,13 @@ function renderConfig() {
       const inp = document.createElement('input'); inp.type = 'text'; inp.value = ex;
       inp.onchange = () => { data.days[di].exercises[ei] = inp.value.trim(); };
       row.appendChild(inp);
+      const urlInp = document.createElement('input'); urlInp.type = 'text'; urlInp.className = 'url-input'; urlInp.placeholder = 'URL (opzionale)';
+      if (!data.days[di].links) data.days[di].links = [];
+      urlInp.value = data.days[di].links[ei] || '';
+      urlInp.onchange = () => { data.days[di].links[ei] = urlInp.value.trim(); };
+      row.appendChild(urlInp);
       const del = document.createElement('button'); del.className = 'btn btn-sm btn-danger'; del.textContent = '\u2716';
-      del.onclick = () => { data.days[di].exercises.splice(ei, 1); renderConfig(); };
+      del.onclick = () => { data.days[di].exercises.splice(ei, 1); if (data.days[di].links) data.days[di].links.splice(ei, 1); renderConfig(); };
       row.appendChild(del); div.appendChild(row);
     });
     const addBtn = document.createElement('button');
@@ -431,9 +455,9 @@ function saveConfig() {
 }
 
 function exportData() {
-  downloadJSON();
+  var result = downloadJSON();
   var el = document.querySelector('.tab-cont.active #bak-msg') || document.querySelector('.tab-cont.active #sum-msg');
-  if (el) { el.textContent = '\u2713 JSON esportato nella cartella Download.'; setTimeout(function() { el.textContent = ''; }, 3000); }
+  if (el) { el.textContent = result; setTimeout(function() { el.textContent = ''; }, 4000); }
 }
 
 // ============= SUMMARY =============

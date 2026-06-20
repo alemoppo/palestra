@@ -1,13 +1,10 @@
 package com.example.palestra
 
 import android.annotation.SuppressLint
-import android.content.ContentValues
 import android.content.Context
+import android.content.Intent
 import android.net.Uri
-import android.os.Build
 import android.os.Bundle
-import android.os.Environment
-import android.provider.MediaStore
 import android.webkit.JavascriptInterface
 import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
@@ -16,9 +13,15 @@ import android.webkit.WebViewClient
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import java.io.File
-import java.io.FileOutputStream
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 class WebAppInterface(private val context: Context) {
+    companion object {
+        var pendingExportJson: String? = null
+    }
+
     @JavascriptInterface
     fun loadData(): String? {
         val file = File(context.filesDir, "dati-palestra.json")
@@ -36,39 +39,41 @@ class WebAppInterface(private val context: Context) {
     }
 
     @JavascriptInterface
-    fun exportToDownloads(json: String): String {
-        return try {
-            val filename = "palestra-data.json"
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                val values = ContentValues().apply {
-                    put(MediaStore.Downloads.DISPLAY_NAME, filename)
-                    put(MediaStore.Downloads.MIME_TYPE, "application/json")
-                    put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS)
-                }
-                val uri = context.contentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
-                uri?.let {
-                    context.contentResolver.openOutputStream(it)?.use { os ->
-                        os.write(json.toByteArray())
-                    }
-                }
-            } else {
-                val downloadsDir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
-                val file = File(downloadsDir, filename)
-                file.writeText(json)
-            }
-            filename
-        } catch (e: Exception) {
-            "Errore: ${e.message}"
+    fun openUrl(url: String) {
+        val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url)).apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         }
+        context.startActivity(intent)
+    }
+
+    @JavascriptInterface
+    fun requestExport(json: String): String {
+        pendingExportJson = json
+        return "in attesa"
     }
 }
 
 class MainActivity : AppCompatActivity() {
     private var uploadCallback: ValueCallback<Array<Uri>>? = null
+    private var exportLauncherReady = false
 
     private val openDocLauncher = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
         uploadCallback?.onReceiveValue(if (uri != null) arrayOf(uri) else null)
         uploadCallback = null
+    }
+
+    private val createDocLauncher = registerForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri: Uri? ->
+        if (uri != null) {
+            val json = WebAppInterface.pendingExportJson
+            if (json != null) {
+                try {
+                    contentResolver.openOutputStream(uri)?.use { os ->
+                        os.write(json.toByteArray())
+                    }
+                } catch (_: Exception) { }
+            }
+            WebAppInterface.pendingExportJson = null
+        }
     }
 
     @SuppressLint("SetJavaScriptEnabled")
@@ -81,6 +86,15 @@ class MainActivity : AppCompatActivity() {
         webView.settings.domStorageEnabled = false
         webView.settings.allowFileAccess = false
         webView.settings.allowContentAccess = false
+        webView.addJavascriptInterface(object : Any() {
+            @JavascriptInterface
+            fun startDocumentPicker() {
+                runOnUiThread {
+                    val now = SimpleDateFormat("yyyyMMdd-HHmmss", Locale.ITALY).format(Date())
+                    createDocLauncher.launch("palestra-data-$now.json")
+                }
+            }
+        }, "AndroidExport")
         webView.webChromeClient = object : WebChromeClient() {
             override fun onShowFileChooser(
                 webView: WebView,
@@ -98,6 +112,7 @@ class MainActivity : AppCompatActivity() {
         webView.loadUrl("file:///android_asset/palestra.html")
     }
 
+    @Deprecated("Deprecated in Java")
     override fun onBackPressed() {
         val webView = findViewById<WebView>(R.id.webview)
         if (webView.canGoBack()) webView.goBack() else super.onBackPressed()
