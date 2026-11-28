@@ -175,25 +175,46 @@ function defaultData() {
   };
 }
 
+function showCorruptDataScreen() {
+  showWelcome();
+  var w = document.getElementById('welcome');
+  w.innerHTML = '<div class="card" style="max-width:360px;width:100%;text-align:center"><h2 style="margin-bottom:12px">Dati danneggiati</h2><p style="color:#666;margin-bottom:16px;font-size:.9rem">Il file dati risulta corrotto o non leggibile. Puoi caricare un backup JSON o iniziare da zero.</p><button class="btn btn-primary" style="margin-bottom:10px" onclick="startFresh()">Inizia da zero</button><button class="btn btn-outline" onclick="loadFile()">Carica backup JSON</button></div>';
+}
 function loadFromBridge() {
   if (!isAndroid) { showWelcome(); return; }
-  let json = null;
-  try { json = Android.loadData(); } catch(e) { console.error('loadData fallito', e); }
-  if (json) {
+  let json;
+  try {
+    json = Android.loadData();
+  } catch(e) {
+    console.error('loadData fallito', e);
+    showCorruptDataScreen();
+    return;
+  }
+  if (json === null) {
+    clearDraft();
+    data = defaultData();
+    persistData();
+  } else {
+    if (json === '') {
+      console.error('Dati vuoti/troncati, preservo file');
+      try { Android.saveDataCorruptBackup(json); } catch(_) {}
+      showCorruptDataScreen();
+      return;
+    }
     let parsed;
     try { parsed = JSON.parse(json); } catch(e) {
       console.error('Dati corrotti, preservo file', e);
       try { Android.saveDataCorruptBackup(json); } catch(_) {}
-      showWelcome();
-      var w = document.getElementById('welcome');
-      w.innerHTML = '<div class="card" style="max-width:360px;width:100%;text-align:center"><h2 style="margin-bottom:12px">Dati danneggiati</h2><p style="color:#666;margin-bottom:16px;font-size:.9rem">Il file dati risulta corrotto. Puoi caricare un backup JSON o iniziare da zero.</p><button class="btn btn-primary" style="margin-bottom:10px" onclick="startFresh()">Inizia da zero</button><button class="btn btn-outline" onclick="loadFile()">Carica backup JSON</button></div>';
+      showCorruptDataScreen();
+      return;
+    }
+    if (!isValidImportedData(parsed)) {
+      console.error('Dati forma non valida, preservo file', parsed);
+      try { Android.saveDataCorruptBackup(json); } catch(_) {}
+      showCorruptDataScreen();
       return;
     }
     data = parsed;
-  } else {
-    clearDraft();
-    data = defaultData();
-    persistData();
   }
   try { enterApp(); } catch(e) {
     console.error('Errore avvio app, dati preservati', e);
@@ -220,7 +241,8 @@ function isValidImportedData(d) {
     var w = d.workouts[j];
     if (!w || typeof w !== 'object') return false;
     if (!isValidDayNum(w.day)) return false;
-    if (!Array.isArray(w.weights)) return false;
+    if (w.weights === null || typeof w.weights !== 'object') return false;
+    if (w.promote !== undefined && (w.promote === null || typeof w.promote !== 'object')) return false;
   }
   return true;
 }
