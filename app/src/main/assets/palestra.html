@@ -185,13 +185,17 @@ function loadFromBridge() {
       enterApp();
     }
   } catch(e) {
+    clearDraft();
     data = defaultData();
+    persistData();
     enterApp();
   }
 }
 
 function startFresh() {
+  clearDraft();
   data = defaultData();
+  persistData();
   enterApp();
 }
 
@@ -224,9 +228,10 @@ function enterApp() {
   document.getElementById('welcome').style.display = 'none';
   document.getElementById('app').style.display = 'block';
   savedWorkoutState = loadDraft();
-  if (savedWorkoutState && typeof savedWorkoutState.dayNum === 'number') {
-    var d = savedWorkoutState.dayNum;
-    if (d >= 1 && d <= 3) manualDay = d;
+  var hasDraft = [1,2,3].some(function(d){ return savedWorkoutState && savedWorkoutState[d]; });
+  if (hasDraft) {
+    var autoDay = (data && data.workouts && data.workouts.length) ? (((data.workouts[data.workouts.length - 1].day) % 3) + 1) : 1;
+    manualDay = savedWorkoutState[autoDay] ? autoDay : ([1,2,3].find(function(d){ return savedWorkoutState[d]; }) || autoDay);
   }
   renderWorkout();
   restoreWorkoutState();
@@ -256,10 +261,29 @@ function downloadJSON() {
 }
 
 // persistent state for workout form across tab switches
-var savedWorkoutState = null;
+var savedWorkoutState = { 1: null, 2: null, 3: null };
 
+function emptyDrafts() { return { 1: null, 2: null, 3: null }; }
+function isValidDayNum(d) { return d === 1 || d === 2 || d === 3; }
+function isStrArr(a) { return Array.isArray(a) && a.every(function(x){ return typeof x === 'string'; }); }
+function isBoolArr(a) { return Array.isArray(a) && a.every(function(x){ return typeof x === 'boolean'; }); }
+function normalizeDraftEntry(d, dayNum) {
+  if (!d || typeof d !== 'object') return null;
+  var dn = (typeof d.dayNum === 'number' && isValidDayNum(d.dayNum)) ? d.dayNum : dayNum;
+  if (!isValidDayNum(dn)) return null;
+  if (!isStrArr(d.weights) || !isBoolArr(d.checked)) return null;
+  var promote = isBoolArr(d.promote) ? d.promote.slice() : [];
+  var n = Math.max(d.weights.length, d.checked.length, promote.length);
+  var weights = [], checked = [], prom = [];
+  for (var i = 0; i < n; i++) {
+    weights[i] = typeof d.weights[i] === 'string' ? d.weights[i] : '';
+    checked[i] = typeof d.checked[i] === 'boolean' ? d.checked[i] : false;
+    prom[i] = typeof promote[i] === 'boolean' ? promote[i] : false;
+  }
+  return { dayNum: dn, checked: checked, weights: weights, promote: prom };
+}
 function persistDraft() {
-  var json = JSON.stringify(savedWorkoutState || null);
+  var json = JSON.stringify(savedWorkoutState || emptyDrafts());
   if (isAndroid) {
     try {
       var ok = Android.saveDraft(json);
@@ -272,19 +296,34 @@ function persistDraft() {
 function loadDraft() {
   try {
     var j = isAndroid ? Android.loadDraft() : localStorage.getItem('palestra-draft');
-    if (!j) return null;
+    if (!j) return emptyDrafts();
     var d = JSON.parse(j);
-    if (!d || typeof d !== 'object') return null;
-    if (typeof d.dayNum !== 'number') return null;
-    return d;
+    if (!d || typeof d !== 'object') { clearDraft(); return emptyDrafts(); }
+    // legacy single-draft format
+    if (typeof d.dayNum === 'number') {
+      var one = normalizeDraftEntry(d, d.dayNum);
+      var m = emptyDrafts();
+      if (one) m[one.dayNum] = one;
+      return m;
+    }
+    var map = emptyDrafts();
+    [1,2,3].forEach(function(day) {
+      if (d[day] || d[String(day)]) map[day] = normalizeDraftEntry(d[day] || d[String(day)], day);
+    });
+    return map;
   } catch(e) {
     console.error('draft non valido, ignorato', e);
     clearDraft();
-    return null;
+    return emptyDrafts();
   }
 }
-function clearDraft() {
-  savedWorkoutState = null;
+function clearDraft(dayNum) {
+  if (isValidDayNum(dayNum)) {
+    savedWorkoutState[dayNum] = null;
+    persistDraft();
+    return;
+  }
+  savedWorkoutState = emptyDrafts();
   if (isAndroid) {
     try { Android.clearDraft(); } catch(e) { console.error(e); }
   } else {
@@ -295,7 +334,7 @@ function clearDraft() {
 function saveWorkoutState() {
   const daySel = document.getElementById('wo-day');
   const dayNum = daySel ? parseInt(daySel.value) : 0;
-  if (!dayNum) return;
+  if (!isValidDayNum(dayNum)) return;
   const dayCfg = data.days[dayNum - 1];
   if (!dayCfg) return;
   const checked = [], weights = [], promote = [];
@@ -307,26 +346,26 @@ function saveWorkoutState() {
     weights[i] = w ? w.value : '';
     promote[i] = p ? p.classList.contains('active') : false;
   });
-  savedWorkoutState = { dayNum: dayNum, checked: checked, weights: weights, promote: promote };
+  savedWorkoutState[dayNum] = { dayNum: dayNum, checked: checked, weights: weights, promote: promote };
   persistDraft();
 }
 
 function restoreWorkoutState() {
-  if (!savedWorkoutState) return;
-  const state = savedWorkoutState;
   const daySel = document.getElementById('wo-day');
   if (!daySel) return;
   const curDay = parseInt(daySel.value);
-  if (curDay !== state.dayNum) return;   // day changed, don't restore
+  if (!isValidDayNum(curDay)) return;
+  const state = savedWorkoutState ? savedWorkoutState[curDay] : null;
+  if (!state) return;
   const dayCfg = data.days[curDay - 1];
   if (!dayCfg) return;
   dayCfg.exercises.forEach((_, i) => {
     const cb = document.getElementById('wo-cb-' + i);
     const w = document.getElementById('wo-w-' + i);
     const p = document.getElementById('wo-promote-' + i);
-    if (cb && i < state.checked.length) { cb.checked = state.checked[i]; }
-    if (w && i < state.weights.length) { w.value = state.weights[i]; }
-    if (p && state.promote && i < state.promote.length) { p.classList.toggle('active', !!state.promote[i]); }
+    if (cb && i < state.checked.length && typeof state.checked[i] === 'boolean') { cb.checked = state.checked[i]; }
+    if (w && i < state.weights.length && typeof state.weights[i] === 'string') { w.value = state.weights[i]; }
+    if (p && state.promote && i < state.promote.length && typeof state.promote[i] === 'boolean') { p.classList.toggle('active', state.promote[i]); }
   });
   // re-apply dimming
   dayCfg.exercises.forEach((_, i) => {
@@ -459,7 +498,8 @@ function normalizeWeightInput(i) {
   var v = el.value.trim();
   if (!v) return;
   if (v === '—' || /senza\s*pesi/i.test(v)) return;
-  if (!/kg/i.test(v)) { el.value = v + 'Kg'; saveWorkoutState(); }
+  if (/kg/i.test(v)) return;
+  if (/^\d+(?:[.,]\d+)?$/.test(v)) { el.value = v + 'Kg'; saveWorkoutState(); }
 }
 
 function saveWorkout() {
@@ -483,7 +523,7 @@ function saveWorkout() {
   data.workouts.push({ date: new Date().toISOString().slice(0,10), day: dayNum, weights: weights, promote: promote });
   persistData();
   if (!isAndroid) downloadJSON();
-  clearDraft();
+  clearDraft(dayNum);
   document.getElementById('wo-msg').textContent = '\u2713 Allenamento salvato!';
   manualDay = 0;
   renderWorkout();
