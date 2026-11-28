@@ -310,19 +310,16 @@ function loadDraft() {
     var map = emptyDrafts();
     var changed = false;
     [1,2,3].forEach(function(day) {
-      var raw = d[day] || d[String(day)];
-      if (!raw) return;
+      var has = (d[day] !== undefined && d[day] !== null) || (d[String(day)] !== undefined && d[String(day)] !== null);
+      var raw = (d[day] !== undefined && d[day] !== null) ? d[day] : d[String(day)];
+      if (!has) return;
       var entry = normalizeDraftEntry(raw, day);
       if (entry) {
-        if (entry.dayNum !== day) changed = true;
+        if (entry.dayNum !== day) { entry.dayNum = day; changed = true; }
         map[day] = entry;
       } else {
         changed = true;
       }
-    });
-    [1,2,3].forEach(function(day){
-      var raw = d[day] || d[String(day)];
-      if (raw && !map[day]) changed = true;
     });
     if (changed) {
       try { savedWorkoutState = map; persistDraft(); } catch(e) { console.error(e); }
