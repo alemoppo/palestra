@@ -257,7 +257,7 @@ function loadFile() {
         const imported = JSON.parse(e.target.result);
         if (!isValidImportedData(imported)) throw new Error('Formato non valido');
         if (data && data.workouts && data.workouts.length > 0) {
-          if (!confirm('Importare questo file sostituir? i dati attuali. Continuare?')) return;
+          if (!confirm('Importare questo file sostituirà i dati attuali. Continuare?')) return;
         }
         data = imported;
         clearDraft();
