@@ -206,8 +206,9 @@ function loadFile() {
         const imported = JSON.parse(e.target.result);
         if (!imported.days || !imported.workouts) throw new Error('Formato non valido');
         data = imported;
-        enterApp();
+        clearDraft();
         persistData();
+        enterApp();
       } catch(err) { alert('Errore: ' + err.message); }
     };
     reader.readAsText(file);
@@ -222,7 +223,13 @@ function showWelcome() {
 function enterApp() {
   document.getElementById('welcome').style.display = 'none';
   document.getElementById('app').style.display = 'block';
+  savedWorkoutState = loadDraft();
+  if (savedWorkoutState && typeof savedWorkoutState.dayNum === 'number') {
+    var d = savedWorkoutState.dayNum;
+    if (d >= 1 && d <= 3) manualDay = d;
+  }
   renderWorkout();
+  restoreWorkoutState();
   renderConfig();
 }
 
@@ -252,17 +259,29 @@ function downloadJSON() {
 var savedWorkoutState = null;
 
 function persistDraft() {
+  var json = JSON.stringify(savedWorkoutState || null);
   if (isAndroid) {
-    try { Android.saveDraft(JSON.stringify(savedWorkoutState || null)); } catch(e) { console.error(e); }
+    try {
+      var ok = Android.saveDraft(json);
+      if (ok === false) console.error('saveDraft fallito');
+    } catch(e) { console.error(e); }
   } else {
-    try { localStorage.setItem('palestra-draft', JSON.stringify(savedWorkoutState || null)); } catch(e) {}
+    try { localStorage.setItem('palestra-draft', json); } catch(e) { console.error(e); }
   }
 }
 function loadDraft() {
   try {
     var j = isAndroid ? Android.loadDraft() : localStorage.getItem('palestra-draft');
-    return j ? JSON.parse(j) : null;
-  } catch(e) { return null; }
+    if (!j) return null;
+    var d = JSON.parse(j);
+    if (!d || typeof d !== 'object') return null;
+    if (typeof d.dayNum !== 'number') return null;
+    return d;
+  } catch(e) {
+    console.error('draft non valido, ignorato', e);
+    clearDraft();
+    return null;
+  }
 }
 function clearDraft() {
   savedWorkoutState = null;
@@ -690,11 +709,6 @@ if (isAndroid) {
   loadFromBridge();
 } else {
   showWelcome();
-}
-</script>
-</body>
-</html>
-wWelcome();
 }
 </script>
 </body>

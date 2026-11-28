@@ -62,7 +62,16 @@ class WebAppInterface(private val context: Context) {
     fun saveDraft(json: String): Boolean {
         return try {
             val file = File(context.filesDir, "draft-palestra.json")
-            if (json == "null") { if (file.exists()) file.delete() } else file.writeText(json)
+            if (json == "null") {
+                if (file.exists()) file.delete()
+            } else {
+                val tmp = File(context.filesDir, "draft-palestra.json.tmp")
+                tmp.writeText(json)
+                if (!tmp.renameTo(file)) {
+                    file.writeText(json)
+                    if (tmp.exists()) tmp.delete()
+                }
+            }
             true
         } catch (e: Exception) {
             false
