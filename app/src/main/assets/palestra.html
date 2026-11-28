@@ -391,7 +391,7 @@ function renderWorkout() {
       + '<span class="ex-name" id="wo-name-' + i + '">' + ex + '</span>'
       + (link ? '<span class="link-btn" onclick="openLink(' + i + ')">\uD83D\uDD17</span>' : '')
       + '<span class="promote-btn' + (promoted ? ' active' : '') + '" id="wo-promote-' + i + '" onclick="togglePromote(' + i + ');saveWorkoutState()">\u2191</span>'
-      + '<input type="text" inputmode="decimal" id="wo-w-' + i + '" placeholder="kg" value="' + v.replace(/"/g,'&quot;') + '" oninput="clearPromote(' + i + ');saveWorkoutState()">';
+      + '<input type="text" inputmode="decimal" id="wo-w-' + i + '" placeholder="kg" value="' + v.replace(/"/g,'&quot;') + '" oninput="clearPromote(' + i + ');saveWorkoutState()" onblur="normalizeWeightInput(' + i + ')">';
     list.appendChild(div);
   });
   document.getElementById('wo-msg').textContent = '';
@@ -419,6 +419,15 @@ function togglePromote(i) {
 function clearPromote(i) {
   const btn = document.getElementById('wo-promote-' + i);
   if (btn.classList.contains('active')) btn.classList.remove('active');
+}
+
+function normalizeWeightInput(i) {
+  var el = document.getElementById('wo-w-' + i);
+  if (!el) return;
+  var v = el.value.trim();
+  if (!v) return;
+  if (v === '—' || /senza\s*pesi/i.test(v)) return;
+  if (!/kg/i.test(v)) { el.value = v + 'Kg'; saveWorkoutState(); }
 }
 
 function saveWorkout() {
