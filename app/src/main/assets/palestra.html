@@ -154,9 +154,12 @@ input:focus { outline: none; border-color: #2F5496; }
 const isAndroid = typeof Android !== 'undefined' && Android !== null;
 
 function persistData() {
-  if (isAndroid) {
-    try { Android.saveData(JSON.stringify(data)); } catch(e) { console.error(e); }
-  }
+  if (!isAndroid) return true;
+  try {
+    var ok = Android.saveData(JSON.stringify(data));
+    if (ok === false) console.error('saveData fallito');
+    return ok !== false;
+  } catch(e) { console.error('saveData errore', e); return false; }
 }
 
 let data = null;
@@ -174,22 +177,27 @@ function defaultData() {
 
 function loadFromBridge() {
   if (!isAndroid) { showWelcome(); return; }
-  try {
-    const json = Android.loadData();
-    if (json) {
-      data = JSON.parse(json);
-      enterApp();
-    } else {
-      clearDraft();
-      data = defaultData();
-      persistData();
-      enterApp();
+  let json = null;
+  try { json = Android.loadData(); } catch(e) { console.error('loadData fallito', e); }
+  if (json) {
+    let parsed;
+    try { parsed = JSON.parse(json); } catch(e) {
+      console.error('Dati corrotti, preservo file', e);
+      try { Android.saveDataCorruptBackup(json); } catch(_) {}
+      showWelcome();
+      var w = document.getElementById('welcome');
+      w.innerHTML = '<div class="card" style="max-width:360px;width:100%;text-align:center"><h2 style="margin-bottom:12px">Dati danneggiati</h2><p style="color:#666;margin-bottom:16px;font-size:.9rem">Il file dati risulta corrotto. Puoi caricare un backup JSON o iniziare da zero.</p><button class="btn btn-primary" style="margin-bottom:10px" onclick="startFresh()">Inizia da zero</button><button class="btn btn-outline" onclick="loadFile()">Carica backup JSON</button></div>';
+      return;
     }
-  } catch(e) {
+    data = parsed;
+  } else {
     clearDraft();
     data = defaultData();
     persistData();
-    enterApp();
+  }
+  try { enterApp(); } catch(e) {
+    console.error('Errore avvio app, dati preservati', e);
+    alert('Errore durante l\'avvio: ' + (e && e.message ? e.message : e));
   }
 }
 
@@ -200,6 +208,22 @@ function startFresh() {
   enterApp();
 }
 
+function isValidImportedData(d) {
+  if (!d || typeof d !== 'object') return false;
+  if (!Array.isArray(d.days) || d.days.length !== 3) return false;
+  if (!Array.isArray(d.workouts)) return false;
+  for (var i = 0; i < d.days.length; i++) {
+    var day = d.days[i];
+    if (!day || typeof day !== 'object' || !Array.isArray(day.exercises)) return false;
+  }
+  for (var j = 0; j < d.workouts.length; j++) {
+    var w = d.workouts[j];
+    if (!w || typeof w !== 'object') return false;
+    if (!isValidDayNum(w.day)) return false;
+    if (!Array.isArray(w.weights)) return false;
+  }
+  return true;
+}
 function loadFile() {
   const input = document.createElement('input');
   input.type = 'file'; input.accept = '.json';
@@ -209,10 +233,13 @@ function loadFile() {
     reader.onload = (e) => {
       try {
         const imported = JSON.parse(e.target.result);
-        if (!imported.days || !imported.workouts) throw new Error('Formato non valido');
+        if (!isValidImportedData(imported)) throw new Error('Formato non valido');
+        if (data && data.workouts && data.workouts.length > 0) {
+          if (!confirm('Importare questo file sostituir? i dati attuali. Continuare?')) return;
+        }
         data = imported;
         clearDraft();
-        persistData();
+        if (!persistData()) throw new Error('Salvataggio dati fallito');
         enterApp();
       } catch(err) { alert('Errore: ' + err.message); }
     };
@@ -346,6 +373,7 @@ function clearDraft(dayNum) {
 }
 
 function saveWorkoutState() {
+  if (!data || !Array.isArray(data.days)) return;
   const daySel = document.getElementById('wo-day');
   const dayNum = daySel ? parseInt(daySel.value) : 0;
   if (!isValidDayNum(dayNum)) return;
@@ -385,7 +413,7 @@ function restoreWorkoutState() {
   dayCfg.exercises.forEach((_, i) => {
     const cb = document.getElementById('wo-cb-' + i);
     const nameEl = document.getElementById('wo-name-' + i);
-    if (cb && nameEl) { nameEl.style.opacity = cb.checked ? '0.45' : '1'; }
+    if (cb && nameEl) { nameEl.className = 'ex-name' + (cb.checked ? ' dim' : ''); nameEl.style.opacity = ''; }
   });
 }
 
@@ -492,7 +520,7 @@ function openLink(i) {
   const dayIdx = getNextDay() - 1;
   const link = data.days[dayIdx].links ? data.days[dayIdx].links[i] : '';
   if (!link) return;
-  if (isAndroid) Android.openUrl(link);
+  if (isAndroid) { try { Android.openUrl(link); } catch(e) { console.error(e); } }
   else window.open(link, '_blank');
 }
 
@@ -534,13 +562,18 @@ function saveWorkout() {
   });
   if (!hasAny) { document.getElementById('wo-msg').textContent = 'Seleziona e inserisci almeno un peso.'; return; }
 
-  data.workouts.push({ date: new Date().toISOString().slice(0,10), day: dayNum, weights: weights, promote: promote });
-  persistData();
-  if (!isAndroid) downloadJSON();
+  var now = new Date();
+  var localDate = now.getFullYear() + '-' + String(now.getMonth()+1).padStart(2,'0') + '-' + String(now.getDate()).padStart(2,'0');
+  data.workouts.push({ date: localDate, day: dayNum, weights: weights, promote: promote });
+  if (!persistData()) {
+    data.workouts.pop();
+    document.getElementById('wo-msg').textContent = 'Errore: salvataggio fallito, bozza conservata.';
+    return;
+  }
   clearDraft(dayNum);
-  document.getElementById('wo-msg').textContent = '\u2713 Allenamento salvato!';
   manualDay = 0;
   renderWorkout();
+  document.getElementById('wo-msg').textContent = '\u2713 Allenamento salvato!';
 }
 
 // ============= COUNTDOWN =============
@@ -648,7 +681,7 @@ function exportData() {
 function parseNum(val) {
   if (!val || val === '\u2014') return null;
   if (val.toLowerCase().includes('senza pesi')) return 0;
-  const m = val.match(/(\d+(?:\.\d+)?)/);
+  const m = String(val).replace(',', '.').match(/(\d+(?:\.\d+)?)/);
   return m ? parseFloat(m[1]) : null;
 }
 

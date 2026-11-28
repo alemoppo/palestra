@@ -31,7 +31,24 @@ class WebAppInterface(private val context: Context) {
     @JavascriptInterface
     fun saveData(json: String): Boolean {
         return try {
-            File(context.filesDir, "dati-palestra.json").writeText(json)
+            val file = File(context.filesDir, "dati-palestra.json")
+            val tmp = File(context.filesDir, "dati-palestra.json.tmp")
+            tmp.writeText(json)
+            if (!tmp.renameTo(file)) {
+                file.writeText(json)
+                if (tmp.exists()) tmp.delete()
+            }
+            true
+        } catch (e: Exception) {
+            false
+        }
+    }
+
+    @JavascriptInterface
+    fun saveDataCorruptBackup(json: String): Boolean {
+        return try {
+            val backup = File(context.filesDir, "dati-palestra.json.corrupt")
+            backup.writeText(json)
             true
         } catch (e: Exception) {
             false
@@ -40,10 +57,15 @@ class WebAppInterface(private val context: Context) {
 
     @JavascriptInterface
     fun openUrl(url: String) {
-        val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url)).apply {
-            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        }
-        context.startActivity(intent)
+        try {
+            val uri = Uri.parse(url)
+            val scheme = uri.scheme?.lowercase()
+            if (scheme != "http" && scheme != "https") return
+            val intent = Intent(Intent.ACTION_VIEW, uri).apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            context.startActivity(intent)
+        } catch (_: Exception) { }
     }
 
     @JavascriptInterface
