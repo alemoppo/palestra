@@ -180,6 +180,7 @@ function loadFromBridge() {
       data = JSON.parse(json);
       enterApp();
     } else {
+      clearDraft();
       data = defaultData();
       persistData();
       enterApp();
@@ -307,9 +308,25 @@ function loadDraft() {
       return m;
     }
     var map = emptyDrafts();
+    var changed = false;
     [1,2,3].forEach(function(day) {
-      if (d[day] || d[String(day)]) map[day] = normalizeDraftEntry(d[day] || d[String(day)], day);
+      var raw = d[day] || d[String(day)];
+      if (!raw) return;
+      var entry = normalizeDraftEntry(raw, day);
+      if (entry) {
+        if (entry.dayNum !== day) changed = true;
+        map[day] = entry;
+      } else {
+        changed = true;
+      }
     });
+    [1,2,3].forEach(function(day){
+      var raw = d[day] || d[String(day)];
+      if (raw && !map[day]) changed = true;
+    });
+    if (changed) {
+      try { savedWorkoutState = map; persistDraft(); } catch(e) { console.error(e); }
+    }
     return map;
   } catch(e) {
     console.error('draft non valido, ignorato', e);
