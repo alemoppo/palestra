@@ -360,6 +360,18 @@ function getLastWorkoutForDay(day) {
   return null;
 }
 
+function getLastExerciseStateForDay(day, idx) {
+  for (let j = data.workouts.length - 1; j >= 0; j--) {
+    const w = data.workouts[j];
+    if (w.day !== day) continue;
+    const val = w.weights ? w.weights[idx] : '';
+    if (val && String(val).trim() && String(val).trim() !== '—') {
+      return { val: String(val).trim(), promote: !!(w.promote && w.promote[idx]) };
+    }
+  }
+  return { val: '', promote: false };
+}
+
 function renderWorkout() {
   if (!data) return;
   const dayNum = getNextDay();
@@ -384,8 +396,9 @@ function renderWorkout() {
   dayCfg.exercises.forEach((ex, i) => {
     const div = document.createElement('div');
     div.className = 'ex-row';
-    const v = lastWo ? (lastWo.weights[i] || '') : '';
-    const promoted = lastWo && lastWo.promote && lastWo.promote[i] ? true : false;
+    const last = getLastExerciseStateForDay(dayNum, i);
+    const v = last.val;
+    const promoted = last.promote;
     const link = data.days[dayIdx].links ? (data.days[dayIdx].links[i] || '') : '';
     div.innerHTML = '<input type="checkbox" class="ex-cb" id="wo-cb-' + i + '" onchange="toggleEx(' + i + ');saveWorkoutState()">'
       + '<span class="ex-name" id="wo-name-' + i + '">' + ex + '</span>'
