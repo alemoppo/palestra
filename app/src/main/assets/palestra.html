@@ -105,6 +105,16 @@ input:focus { outline: none; border-color: #2F5496; }
     <div class="day-sub" id="wo-day-sub">caricamento...</div>
     <div id="wo-ex-list"></div>
     <button class="btn btn-primary" onclick="saveWorkout()">Salva Allenamento</button>
+    <div id="cd-display" style="text-align:center;font-size:30px;font-weight:700;color:#2F5496;margin-top:12px;font-variant-numeric:tabular-nums">02:00</div>
+    <div style="margin-top:10px">
+      <div style="display:flex;justify-content:space-between;font-size:13px;color:#555;margin-bottom:4px"><span>Durata</span><span id="cd-dur-label">2:00</span></div>
+      <input type="range" id="cd-duration" min="60" max="240" step="30" value="120" style="width:100%" oninput="onDurationChange(this.value)">
+    </div>
+    <div style="margin-top:6px">
+      <div style="font-size:13px;color:#555;margin-bottom:4px">Progresso</div>
+      <input type="range" id="cd-progress" min="0" max="120" step="1" value="120" disabled style="width:100%">
+    </div>
+    <button class="btn btn-outline" style="width:100%;margin-top:6px" onclick="startCountdown()">Avvia</button>
     <div class="wo-msg" id="wo-msg"></div>
   </div>
 </div>
@@ -406,6 +416,39 @@ function saveWorkout() {
   document.getElementById('wo-msg').textContent = '\u2713 Allenamento salvato!';
   manualDay = 0;
   renderWorkout();
+}
+
+// ============= COUNTDOWN =============
+var cdDuration = 120;
+var cdRemaining = 120;
+var cdTimer = null;
+function cdFormat(sec) {
+  var m = Math.floor(sec / 60);
+  var s = sec % 60;
+  return (m < 10 ? '0' : '') + m + ':' + (s < 10 ? '0' : '') + s;
+}
+function onDurationChange(v) {
+  cdDuration = parseInt(v, 10);
+  cdRemaining = cdDuration;
+  document.getElementById('cd-dur-label').textContent = cdFormat(cdDuration);
+  var p = document.getElementById('cd-progress');
+  p.max = cdDuration;
+  p.value = cdRemaining;
+  document.getElementById('cd-display').textContent = cdFormat(cdRemaining);
+}
+function cdRender() {
+  document.getElementById('cd-display').textContent = cdFormat(cdRemaining);
+  document.getElementById('cd-progress').value = cdRemaining;
+}
+function startCountdown() {
+  if (cdTimer) clearInterval(cdTimer);
+  cdRemaining = cdDuration;
+  cdRender();
+  cdTimer = setInterval(function() {
+    cdRemaining--;
+    cdRender();
+    if (cdRemaining <= 0) { clearInterval(cdTimer); cdTimer = null; }
+  }, 1000);
 }
 
 // ============= CONFIG =============
