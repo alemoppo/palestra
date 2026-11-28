@@ -51,6 +51,34 @@ class WebAppInterface(private val context: Context) {
         pendingExportJson = json
         return "in attesa"
     }
+
+    @JavascriptInterface
+    fun loadDraft(): String? {
+        val file = File(context.filesDir, "draft-palestra.json")
+        return if (file.exists()) file.readText() else null
+    }
+
+    @JavascriptInterface
+    fun saveDraft(json: String): Boolean {
+        return try {
+            val file = File(context.filesDir, "draft-palestra.json")
+            if (json == "null") { if (file.exists()) file.delete() } else file.writeText(json)
+            true
+        } catch (e: Exception) {
+            false
+        }
+    }
+
+    @JavascriptInterface
+    fun clearDraft(): Boolean {
+        return try {
+            val file = File(context.filesDir, "draft-palestra.json")
+            if (file.exists()) file.delete()
+            true
+        } catch (e: Exception) {
+            false
+        }
+    }
 }
 
 class MainActivity : AppCompatActivity() {

@@ -251,20 +251,45 @@ function downloadJSON() {
 // persistent state for workout form across tab switches
 var savedWorkoutState = null;
 
+function persistDraft() {
+  if (isAndroid) {
+    try { Android.saveDraft(JSON.stringify(savedWorkoutState || null)); } catch(e) { console.error(e); }
+  } else {
+    try { localStorage.setItem('palestra-draft', JSON.stringify(savedWorkoutState || null)); } catch(e) {}
+  }
+}
+function loadDraft() {
+  try {
+    var j = isAndroid ? Android.loadDraft() : localStorage.getItem('palestra-draft');
+    return j ? JSON.parse(j) : null;
+  } catch(e) { return null; }
+}
+function clearDraft() {
+  savedWorkoutState = null;
+  if (isAndroid) {
+    try { Android.clearDraft(); } catch(e) { console.error(e); }
+  } else {
+    try { localStorage.removeItem('palestra-draft'); } catch(e) {}
+  }
+}
+
 function saveWorkoutState() {
   const daySel = document.getElementById('wo-day');
   const dayNum = daySel ? parseInt(daySel.value) : 0;
   if (!dayNum) return;
   const dayCfg = data.days[dayNum - 1];
   if (!dayCfg) return;
-  const checked = [], weights = [];
+  const checked = [], weights = [], promote = [];
   dayCfg.exercises.forEach((_, i) => {
     const cb = document.getElementById('wo-cb-' + i);
     const w = document.getElementById('wo-w-' + i);
+    const p = document.getElementById('wo-promote-' + i);
     checked[i] = cb ? cb.checked : false;
     weights[i] = w ? w.value : '';
+    promote[i] = p ? p.classList.contains('active') : false;
   });
-  savedWorkoutState = { dayNum: dayNum, checked: checked, weights: weights };
+  savedWorkoutState = { dayNum: dayNum, checked: checked, weights: weights, promote: promote };
+  persistDraft();
 }
 
 function restoreWorkoutState() {
@@ -279,8 +304,10 @@ function restoreWorkoutState() {
   dayCfg.exercises.forEach((_, i) => {
     const cb = document.getElementById('wo-cb-' + i);
     const w = document.getElementById('wo-w-' + i);
+    const p = document.getElementById('wo-promote-' + i);
     if (cb && i < state.checked.length) { cb.checked = state.checked[i]; }
     if (w && i < state.weights.length) { w.value = state.weights[i]; }
+    if (p && state.promote && i < state.promote.length) { p.classList.toggle('active', !!state.promote[i]); }
   });
   // re-apply dimming
   dayCfg.exercises.forEach((_, i) => {
@@ -317,9 +344,11 @@ function getNextDay() {
 }
 
 function changeDay(delta) {
+  saveWorkoutState();
   const cur = getNextDay();
   manualDay = ((cur + delta - 1 + 3) % 3) + 1;
   renderWorkout();
+  restoreWorkoutState();
 }
 
 function prevDay() { changeDay(-1); }
@@ -358,11 +387,11 @@ function renderWorkout() {
     const v = lastWo ? (lastWo.weights[i] || '') : '';
     const promoted = lastWo && lastWo.promote && lastWo.promote[i] ? true : false;
     const link = data.days[dayIdx].links ? (data.days[dayIdx].links[i] || '') : '';
-    div.innerHTML = '<input type="checkbox" class="ex-cb" id="wo-cb-' + i + '" onchange="toggleEx(' + i + ')">'
+    div.innerHTML = '<input type="checkbox" class="ex-cb" id="wo-cb-' + i + '" onchange="toggleEx(' + i + ');saveWorkoutState()">'
       + '<span class="ex-name" id="wo-name-' + i + '">' + ex + '</span>'
       + (link ? '<span class="link-btn" onclick="openLink(' + i + ')">\uD83D\uDD17</span>' : '')
-      + '<span class="promote-btn' + (promoted ? ' active' : '') + '" id="wo-promote-' + i + '" onclick="togglePromote(' + i + ')">\u2191</span>'
-      + '<input type="text" inputmode="decimal" id="wo-w-' + i + '" placeholder="kg" value="' + v.replace(/"/g,'&quot;') + '" oninput="clearPromote(' + i + ')">';
+      + '<span class="promote-btn' + (promoted ? ' active' : '') + '" id="wo-promote-' + i + '" onclick="togglePromote(' + i + ');saveWorkoutState()">\u2191</span>'
+      + '<input type="text" inputmode="decimal" id="wo-w-' + i + '" placeholder="kg" value="' + v.replace(/"/g,'&quot;') + '" oninput="clearPromote(' + i + ');saveWorkoutState()">';
     list.appendChild(div);
   });
   document.getElementById('wo-msg').textContent = '';
@@ -413,6 +442,7 @@ function saveWorkout() {
   data.workouts.push({ date: new Date().toISOString().slice(0,10), day: dayNum, weights: weights, promote: promote });
   persistData();
   if (!isAndroid) downloadJSON();
+  clearDraft();
   document.getElementById('wo-msg').textContent = '\u2713 Allenamento salvato!';
   manualDay = 0;
   renderWorkout();
@@ -459,7 +489,11 @@ function startCountdown() {
   cdSync();
   cdTimer = setInterval(cdSync, 250);
 }
-document.addEventListener('visibilitychange', function() { if (!document.hidden) cdSync(); });
+document.addEventListener('visibilitychange', function() {
+  if (document.hidden) { saveWorkoutState(); }
+  else { cdSync(); }
+});
+window.addEventListener('pagehide', saveWorkoutState);
 window.addEventListener('pageshow', cdSync);
 window.addEventListener('focus', cdSync);
 
@@ -634,6 +668,11 @@ if (isAndroid) {
   loadFromBridge();
 } else {
   showWelcome();
+}
+</script>
+</body>
+</html>
+wWelcome();
 }
 </script>
 </body>
