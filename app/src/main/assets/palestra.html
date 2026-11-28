@@ -421,6 +421,7 @@ function saveWorkout() {
 // ============= COUNTDOWN =============
 var cdDuration = 120;
 var cdRemaining = 120;
+var cdEndAt = null;
 var cdTimer = null;
 function cdFormat(sec) {
   var m = Math.floor(sec / 60);
@@ -430,6 +431,8 @@ function cdFormat(sec) {
 function onDurationChange(v) {
   cdDuration = parseInt(v, 10);
   cdRemaining = cdDuration;
+  cdEndAt = null;
+  if (cdTimer) { clearInterval(cdTimer); cdTimer = null; }
   document.getElementById('cd-dur-label').textContent = cdFormat(cdDuration);
   var p = document.getElementById('cd-progress');
   p.max = cdDuration;
@@ -440,16 +443,25 @@ function cdRender() {
   document.getElementById('cd-display').textContent = cdFormat(cdRemaining);
   document.getElementById('cd-progress').value = cdRemaining;
 }
+function cdSync() {
+  if (!cdEndAt) return;
+  cdRemaining = Math.max(0, Math.ceil((cdEndAt - Date.now()) / 1000));
+  cdRender();
+  if (cdRemaining <= 0) {
+    clearInterval(cdTimer);
+    cdTimer = null;
+    cdEndAt = null;
+  }
+}
 function startCountdown() {
   if (cdTimer) clearInterval(cdTimer);
-  cdRemaining = cdDuration;
-  cdRender();
-  cdTimer = setInterval(function() {
-    cdRemaining--;
-    cdRender();
-    if (cdRemaining <= 0) { clearInterval(cdTimer); cdTimer = null; }
-  }, 1000);
+  cdEndAt = Date.now() + cdDuration * 1000;
+  cdSync();
+  cdTimer = setInterval(cdSync, 250);
 }
+document.addEventListener('visibilitychange', function() { if (!document.hidden) cdSync(); });
+window.addEventListener('pageshow', cdSync);
+window.addEventListener('focus', cdSync);
 
 // ============= CONFIG =============
 function renderConfig() {
